@@ -17,7 +17,7 @@ import com.richardluo.mifocusconverter.R
 import com.richardluo.mifocusconverter.notification.SmsCode
 import com.richardluo.mifocusconverter.reflect.ActivityThread
 import com.richardluo.mifocusconverter.reflect.NotificationManagerService
-import com.richardluo.mifocusconverter.utils.Logger.log
+import com.richardluo.mifocusconverter.utils.Logger.logD
 import com.richardluo.mifocusconverter.utils.Logger.logE
 import com.richardluo.mifocusconverter.utils.asType
 import com.richardluo.mifocusconverter.utils.field
@@ -78,12 +78,9 @@ class SmsCodeCopyHook : Hook {
   }
 
   private val smsPackage: String by lazy {
-    val pkg =
-        ActivityThread.systemContext()?.let {
-          runCatching { Telephony.Sms.getDefaultSmsPackage(it) }.getOrNull()
-        } ?: DEFAULT_SMS_PACKAGE
-    log("sms app: $pkg")
-    pkg
+    ActivityThread.systemContext()?.let {
+      runCatching { Telephony.Sms.getDefaultSmsPackage(it) }.getOrNull()
+    } ?: DEFAULT_SMS_PACKAGE
   }
 
   private fun addCopyAction(notification: Notification, pkg: String, context: Context) {
@@ -91,18 +88,13 @@ class SmsCodeCopyHook : Hook {
     if (pkg != smsPackage) return
 
     val texts = textsOf(notification.extras)
-    log("$pkg: sms texts=${texts.joinToString(" | ")}")
 
     val actions = notification.actions
-    val code = SmsCode.extract(texts)
-    if (code == null) {
-      log("$pkg: no sms code, extras=${notification.extras?.keySet()}")
-      return
-    }
+    val code = SmsCode.extract(texts) ?: return
 
     ensureReceiver(context)
     notification.actions = arrayOf(buildCopyAction(code, context)) + (actions ?: emptyArray())
-    log("$pkg: add copy action for sms code $code")
+    logD("$pkg: add copy action for sms code $code")
   }
 
   private fun textsOf(extras: Bundle?): List<CharSequence> {

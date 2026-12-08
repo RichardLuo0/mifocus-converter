@@ -9,7 +9,10 @@ plugins {
 android {
   namespace = "com.richardluo.mifocusconverter"
   compileSdk {
-    version = release(37)
+    version =
+        release(37) {
+          minorApiLevel = 2
+        }
   }
 
   val versionProps =
