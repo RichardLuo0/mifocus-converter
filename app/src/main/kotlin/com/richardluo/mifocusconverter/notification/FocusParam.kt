@@ -27,6 +27,12 @@ data class FocusParam(
     val updatable: Boolean = false,
     /** 0..100，仅在参数里显式带了进度时才有值 */
     val progress: Int? = null,
+    /** 进度条颜色（`colorProgress` / `color` / `colorReach`） */
+    val progressColor: Int? = null,
+    /** `multiProgressInfo.points`，0..4 个均分节点 */
+    val progressPoints: Int = 0,
+    /** 大岛进度文本组件 `progressTextInfo.textInfo` 的前置小字 / 大字 / 后置小字 */
+    val progressText: ProgressText? = null,
     /** 指向 `miui.focus.pics` Bundle 中 Icon 的 key，按模板优先级排列 */
     val imageKeys: List<String> = emptyList(),
     /** 按钮：方式一是 `miui.focus.actions` 里的 key，方式二是内联的 actionInfo */
@@ -61,6 +67,8 @@ data class FocusParam(
           if (title == null && content == null) null else title to content
         }
 
+        val progress = findProgress(v2, island)
+
         FocusParam(
             title = firstNotBlank(mainText?.first, leftTextInfo?.str("title"), root.str("title")),
             content =
@@ -87,7 +95,14 @@ data class FocusParam(
                     ?.toColor(),
             business = v2.str("business"),
             updatable = v2.optBoolean("updatable", false),
-            progress = findProgress(v2, island),
+            progress = progress?.progress,
+            progressColor = progress?.color,
+            progressPoints = progress?.points ?: 0,
+            progressText =
+                bigArea
+                    ?.optJSONObject("progressTextInfo")
+                    ?.optJSONObject("textInfo")
+                    ?.progressText(),
             imageKeys = buildImageKeys(v2, island),
             actions = v2.optJSONArray("actions").actions(),
         )
@@ -123,14 +138,35 @@ data class FocusParam(
       return digit?.str("digit")?.let { it to digit.str("content") }
     }
 
-    private fun findProgress(v2: JSONObject, island: JSONObject?): Int? {
+    private fun findProgress(v2: JSONObject, island: JSONObject?): ProgressSpec? {
       val bigArea = island?.optJSONObject("bigIslandArea")
-      return v2.optJSONObject("progressInfo")?.progress()
-          ?: v2.optJSONObject("multiProgressInfo")?.progress()
-          ?: bigArea?.optJSONObject("progressTextInfo")?.optJSONObject("progressInfo")?.progress()
-          ?: v2.optJSONObject("baseInfo")?.progress()
-          ?: v2.optInt("progress", -1).takeIf { it in 0..100 }
+      v2.optJSONObject("progressInfo")?.let { info ->
+        info.progress()?.let { value ->
+          val color =
+              info.str("colorProgress")?.toColor() ?: info.str("colorProgressEnd")?.toColor()
+          return ProgressSpec(value, color)
+        }
+      }
+      v2.optJSONObject("multiProgressInfo")?.let { info ->
+        info.progress()?.let { value ->
+          val points = info.optInt("points", 0).coerceIn(0, 4)
+          return ProgressSpec(value, info.str("color")?.toColor(), points)
+        }
+      }
+      bigArea?.optJSONObject("progressTextInfo")?.optJSONObject("progressInfo")?.let { info ->
+        info.progress()?.let { value ->
+          return ProgressSpec(value, info.str("colorReach")?.toColor())
+        }
+      }
+      v2.optJSONObject("baseInfo")?.progress()?.let { return ProgressSpec(it) }
+      return v2.optInt("progress", -1).takeIf { it in 0..100 }?.let { ProgressSpec(it) }
     }
+
+    private class ProgressSpec(
+        val progress: Int,
+        val color: Int? = null,
+        val points: Int = 0,
+    )
 
     /** 按模板优先级挑可用的图片：封面 > 头像 > 新图文 > 赛事 > 大岛 > 识别图形 > 功能图标 > 小岛 */
     private fun buildImageKeys(v2: JSONObject, island: JSONObject?): List<String> {
@@ -156,6 +192,14 @@ data class FocusParam(
     }
 
     private fun JSONObject.progress(): Int? = optInt("progress", -1).takeIf { it in 0..100 }
+
+    private fun JSONObject.progressText(): ProgressText? {
+      val frontTitle = str("frontTitle")
+      val title = str("title")
+      val content = str("content")
+      if (frontTitle == null && title == null && content == null) return null
+      return ProgressText(frontTitle, title, content)
+    }
 
     private fun JSONObject.str(key: String): String? =
         optString(key).takeIf { it.isNotBlank() && it != "null" }
@@ -195,6 +239,13 @@ data class FocusParam(
     private fun String.toColor(): Int? = runCatching { toColorInt() }.getOrNull()
   }
 }
+
+/** 大岛进度文本组件里的文本信息 */
+data class ProgressText(
+    val frontTitle: String? = null,
+    val title: String? = null,
+    val content: String? = null,
+)
 
 /** 一个按钮：方式一（Bundle key）或方式二（内联 actionInfo） */
 data class FocusAction(

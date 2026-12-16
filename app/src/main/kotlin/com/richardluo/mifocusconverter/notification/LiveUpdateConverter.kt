@@ -33,7 +33,15 @@ object LiveUpdateConverter {
   private const val EXTRA_PROGRESS = "android.progress"
   private const val EXTRA_PROGRESS_MAX = "android.progressMax"
   private const val EXTRA_PROGRESS_INDETERMINATE = "android.progressIndeterminate"
+  private const val EXTRA_PROGRESS_SEGMENTS = "android.progressSegments"
+  private const val EXTRA_PROGRESS_POINTS = "android.progressPoints"
   private const val EXTRA_STYLED_BY_PROGRESS = "android.styledByProgress"
+
+  // Notification.ProgressStyle 内部 Bundle 的 key
+  private const val KEY_PROGRESS_ID = "id"
+  private const val KEY_PROGRESS_COLOR = "colorInt"
+  private const val KEY_SEGMENT_LENGTH = "length"
+  private const val KEY_POINT_POSITION = "position"
   private const val EXTRA_LARGE_ICON = "android.largeIcon"
 
   private const val TEMPLATE_BIG_TEXT = $$"android.app.Notification$BigTextStyle"
@@ -142,6 +150,7 @@ object LiveUpdateConverter {
     }
 
     applyProgress(extras, param)
+    if (extras.getString(EXTRA_TEMPLATE) == TEMPLATE_PROGRESS) applyProgressText(extras, param)
     applyImage(extras, param)
     applyActions(notification, extras, param, pkg, context)
     extras.putBoolean(EXTRA_CONVERTED, true)
@@ -172,6 +181,57 @@ object LiveUpdateConverter {
     extras.putInt(EXTRA_PROGRESS_MAX, 100)
     extras.putBoolean(EXTRA_PROGRESS_INDETERMINATE, false)
     extras.putBoolean(EXTRA_STYLED_BY_PROGRESS, true)
+    applyProgressStyle(extras, param)
+  }
+
+  /** 小米进度颜色和节点数量映射到 AOSP `ProgressStyle` */
+  private fun applyProgressStyle(extras: Bundle, param: FocusParam) {
+    val color = param.progressColor
+    if (color != null) {
+      val segment =
+          Bundle().apply {
+            putInt(KEY_SEGMENT_LENGTH, 100)
+            putInt(KEY_PROGRESS_ID, 0)
+            putInt(KEY_PROGRESS_COLOR, color)
+          }
+      extras.putParcelableArrayList(EXTRA_PROGRESS_SEGMENTS, arrayListOf(segment))
+    } else {
+      extras.remove(EXTRA_PROGRESS_SEGMENTS)
+    }
+
+    val pointCount = param.progressPoints.coerceIn(0, 4)
+    if (pointCount > 0) {
+      val points = ArrayList<Bundle>(pointCount)
+      for (i in 1..pointCount) {
+        val position = 100 * i / (pointCount + 1)
+        if (position <= 0 || position >= 100) continue
+        points.add(
+            Bundle().apply {
+              putInt(KEY_POINT_POSITION, position)
+              putInt(KEY_PROGRESS_ID, i)
+              if (color != null) putInt(KEY_PROGRESS_COLOR, color)
+            }
+        )
+      }
+      extras.putParcelableArrayList(EXTRA_PROGRESS_POINTS, points)
+    } else {
+      extras.remove(EXTRA_PROGRESS_POINTS)
+    }
+  }
+
+  /** 把 `progressTextInfo` 的三段文字和原通知正文合并，保留原正文 */
+  private fun applyProgressText(extras: Bundle, param: FocusParam) {
+    val progressText = param.progressText ?: return
+    val originalText =
+        extras.getCharSequence(EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: param.content
+    val text =
+        listOf(progressText.frontTitle, originalText, progressText.title, progressText.content)
+            .filterNotNull()
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    if (text.isBlank()) return
+
+    extras.putCharSequence(EXTRA_TEXT, text)
   }
 
   /** 小米把图片放在 `miui.focus.pics` Bundle 里，JSON 中的值就是这个 Bundle 的 key */
