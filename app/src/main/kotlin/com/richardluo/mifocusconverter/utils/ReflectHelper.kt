@@ -1,6 +1,6 @@
 package com.richardluo.mifocusconverter.utils
 
-import com.richardluo.mifocusconverter.utils.Logger.log
+import com.richardluo.mifocusconverter.utils.Logger.logD
 import com.richardluo.mifocusconverter.utils.Logger.logE
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModuleInterface
@@ -28,31 +28,31 @@ fun classOf(name: String, param: XposedModuleInterface.PackageReadyParam) =
 fun classOf(name: String, classLoader: ClassLoader? = null) = runCatching {
   Class.forName(name, true, classLoader)
 }
-    .getOrNull { log("No class $name is found") }
+    .getOrNull { logD("No class $name is found") }
 
 fun Class<*>.method(name: String, vararg parameterTypes: Class<*>?) =
     (runCatching { getDeclaredMethod(name, *parameterTypes) }.getOrNull()
             ?: declaredMethods.firstOrNull { it.match(name, parameterTypes) })
         ?.apply { isAccessible = true }
-        .also { if (it == null) log("No method $name is found on class ${this.name}") }
+        .also { if (it == null) logD("No method $name is found on class ${this.name}") }
 
 fun Class<*>.constructor(vararg parameterTypes: Class<*>?) =
     (runCatching { getDeclaredConstructor(*parameterTypes) }.getOrNull()
             ?: declaredConstructors.firstOrNull { it.match(parameterTypes) })
         ?.apply { isAccessible = true }
-        .also { if (it == null) log("No constructor is found on class ${this.name}") }
+        .also { if (it == null) logD("No constructor is found on class ${this.name}") }
 
 fun Class<*>.allMethods(methodName: String, vararg parameterTypes: Class<*>?) =
     declaredMethods
         .filter { it.match(methodName, parameterTypes) }
         .onEach { it.isAccessible = true }
-        .also { if (it.isEmpty()) log("No methods $methodName are found on class ${this.name}") }
+        .also { if (it.isEmpty()) logD("No methods $methodName are found on class ${this.name}") }
 
 fun Class<*>.allConstructors(vararg parameterTypes: Class<*>?) =
     declaredConstructors
         .filter { it.match(parameterTypes) }
         .onEach { it.isAccessible = true }
-        .also { if (it.isEmpty()) log("No constructors are found on class ${this.name}") }
+        .also { if (it.isEmpty()) logD("No constructors are found on class ${this.name}") }
 
 fun Class<*>.field(name: String) = runCatching {
   var clazz: Class<*>? = this
@@ -67,7 +67,7 @@ fun Class<*>.field(name: String) = runCatching {
 }
     .getOrNull()
     ?.apply { isAccessible = true }
-    .also { if (it == null) log("No field $name is found on class ${this.name}") }
+    .also { if (it == null) logD("No field $name is found on class ${this.name}") }
 
 inline fun <reified R> XposedInterface.Chain.proceed(): R? = proceed() as? R
 
@@ -207,4 +207,4 @@ inline fun <T> tryHook(
     name: String,
     crossinline block: TryHookScope<T>.() -> Unit,
 ): TryHookResult<T> =
-    TryHookScope<T>().apply { block() }.also { if (!it.isDone) log("$name failed!") }
+    TryHookScope<T>().apply { block() }.also { if (!it.isDone) logD("$name failed!") }

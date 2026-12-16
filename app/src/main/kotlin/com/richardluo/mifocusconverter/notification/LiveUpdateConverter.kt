@@ -7,8 +7,8 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Binder
 import android.os.Bundle
-import com.richardluo.mifocusconverter.utils.Logger.log
 import com.richardluo.mifocusconverter.utils.Logger.logD
+import com.richardluo.mifocusconverter.utils.Logger.logE
 
 /**
  * 把 MiPush 下发的「小米焦点通知」改写成 Android 16 的 Live Update（promoted ongoing notification）。
@@ -74,7 +74,7 @@ object LiveUpdateConverter {
       runCatching {
         doConvert(notification, pkg, context)
       }
-      .onFailure { log("$pkg: convert failed: $it") }
+      .onFailure { logE("$pkg: convert failed: $it") }
       .getOrDefault(false)
 
   private fun doConvert(notification: Notification, pkg: String, context: Context?): Boolean {
@@ -87,7 +87,7 @@ object LiveUpdateConverter {
     // 值不一定是 String，getString() 会抛 ClassCastException，由外层 runCatching 兜住
     val param = FocusParam.parse(extras.getString(FocusParam.EXTRA_PARAM))
     if (param == null) {
-      log("$pkg: focus param exists but cannot be parsed")
+      logD("$pkg: focus param exists but cannot be parsed")
       return false
     }
 
@@ -111,7 +111,7 @@ object LiveUpdateConverter {
     val dataTitle = param.title ?: param.content
     if (extras.getCharSequence(EXTRA_TITLE).isNullOrBlank() && dataTitle.isNullOrBlank()) {
       // hasTitle() 不通过就不会被提升
-      log("$pkg: no title, skip")
+      logD("$pkg: no title, skip")
       return false
     }
 
@@ -289,13 +289,13 @@ object LiveUpdateConverter {
   ): PendingIntent? {
     val uri = spec.intentUri ?: return null
     if (context == null) {
-      log("$pkg: no context, skip action $uri")
+      logD("$pkg: no context, skip action $uri")
       return null
     }
     val intent =
         runCatching { Intent.parseUri(uri, Intent.URI_INTENT_SCHEME) }.getOrNull() ?: return null
     if (!intent.constrainTo(pkg)) {
-      log("$pkg: action intent targets another package, ignored: $uri")
+      logD("$pkg: action intent targets another package, ignored: $uri")
       return null
     }
     val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
