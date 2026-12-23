@@ -164,7 +164,7 @@ object LiveUpdateConverter {
 
   private fun applyProgress(extras: Bundle, param: FocusParam) {
     val progress =
-        param.progress
+        param.progress?.value
             ?: run {
               val max = extras.getInt(EXTRA_PROGRESS_MAX, 0)
               val current = extras.getInt(EXTRA_PROGRESS, 0)
@@ -181,34 +181,42 @@ object LiveUpdateConverter {
     extras.putInt(EXTRA_PROGRESS_MAX, 100)
     extras.putBoolean(EXTRA_PROGRESS_INDETERMINATE, false)
     extras.putBoolean(EXTRA_STYLED_BY_PROGRESS, true)
-    applyProgressStyle(extras, param)
+    applyProgressStyle(extras, param.progress)
   }
 
-  /** 小米进度颜色和节点数量映射到 AOSP `ProgressStyle` */
-  private fun applyProgressStyle(extras: Bundle, param: FocusParam) {
-    val color = param.progressColor
-    if (color != null) {
-      val segment =
-          Bundle().apply {
-            putInt(KEY_SEGMENT_LENGTH, 100)
-            putInt(KEY_PROGRESS_ID, 0)
-            putInt(KEY_PROGRESS_COLOR, color)
-          }
-      extras.putParcelableArrayList(EXTRA_PROGRESS_SEGMENTS, arrayListOf(segment))
+  /** 小米进度的分段、颜色和节点位置映射到 AOSP `ProgressStyle` */
+  private fun applyProgressStyle(extras: Bundle, progress: FocusProgress?) {
+    val color = progress?.color
+    val segmentCount = (progress?.segmentCount ?: 1).coerceIn(1, 10)
+    if (color != null || segmentCount > 1) {
+      val segments = ArrayList<Bundle>(segmentCount)
+      val baseLength = 100 / segmentCount
+      val remainder = 100 % segmentCount
+      for (i in 0 until segmentCount) {
+        val length = baseLength + if (i < remainder) 1 else 0
+        if (length <= 0) continue
+        segments.add(
+            Bundle().apply {
+              putInt(KEY_SEGMENT_LENGTH, length)
+              putInt(KEY_PROGRESS_ID, i)
+              if (color != null) putInt(KEY_PROGRESS_COLOR, color)
+            }
+        )
+      }
+      extras.putParcelableArrayList(EXTRA_PROGRESS_SEGMENTS, segments)
     } else {
       extras.remove(EXTRA_PROGRESS_SEGMENTS)
     }
 
-    val pointCount = param.progressPoints.coerceIn(0, 4)
-    if (pointCount > 0) {
-      val points = ArrayList<Bundle>(pointCount)
-      for (i in 1..pointCount) {
-        val position = 100 * i / (pointCount + 1)
-        if (position <= 0 || position >= 100) continue
+    val positions =
+        progress?.pointPositions.orEmpty().filter { it in 1..99 }.distinct().take(4)
+    if (positions.isNotEmpty()) {
+      val points = ArrayList<Bundle>(positions.size)
+      positions.forEachIndexed { index, position ->
         points.add(
             Bundle().apply {
               putInt(KEY_POINT_POSITION, position)
-              putInt(KEY_PROGRESS_ID, i)
+              putInt(KEY_PROGRESS_ID, index + 1)
               if (color != null) putInt(KEY_PROGRESS_COLOR, color)
             }
         )
@@ -219,14 +227,19 @@ object LiveUpdateConverter {
     }
   }
 
-  /** 把 `progressTextInfo` 的三段文字和原通知正文合并，保留原正文 */
+  /** 把进度文本、原通知正文和补充字段合并，保留原正文 */
   private fun applyProgressText(extras: Bundle, param: FocusParam) {
-    val progressText = param.progressText ?: return
+    val progressText = param.progressText
     val originalText =
         extras.getCharSequence(EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: param.content
     val text =
-        listOf(progressText.frontTitle, originalText, progressText.title, progressText.content)
-            .filterNotNull()
+        buildList {
+              progressText?.frontTitle?.let(::add)
+              originalText?.let(::add)
+              progressText?.title?.let(::add)
+              progressText?.content?.let(::add)
+              addAll(param.supplementTexts)
+            }
             .filter { it.isNotBlank() }
             .joinToString(" · ")
     if (text.isBlank()) return
