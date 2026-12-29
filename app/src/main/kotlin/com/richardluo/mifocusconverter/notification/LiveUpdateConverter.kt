@@ -39,7 +39,7 @@ object LiveUpdateConverter {
 
   // Notification.ProgressStyle 内部 Bundle 的 key
   private const val KEY_PROGRESS_ID = "id"
-  private const val KEY_PROGRESS_COLOR = "colorInt"
+  // private const val KEY_PROGRESS_COLOR = "colorInt"
   private const val KEY_SEGMENT_LENGTH = "length"
   private const val KEY_POINT_POSITION = "position"
   private const val EXTRA_LARGE_ICON = "android.largeIcon"
@@ -184,11 +184,11 @@ object LiveUpdateConverter {
     applyProgressStyle(extras, param.progress)
   }
 
-  /** 小米进度的分段、颜色和节点位置映射到 AOSP `ProgressStyle` */
+  /** 小米进度的分段和节点位置映射到 AOSP `ProgressStyle`（颜色暂不映射） */
   private fun applyProgressStyle(extras: Bundle, progress: FocusProgress?) {
-    val color = progress?.color
+    // val color = progress?.color
     val segmentCount = (progress?.segmentCount ?: 1).coerceIn(1, 10)
-    if (color != null || segmentCount > 1) {
+    if (segmentCount > 1) {
       val segments = ArrayList<Bundle>(segmentCount)
       val baseLength = 100 / segmentCount
       val remainder = 100 % segmentCount
@@ -199,7 +199,7 @@ object LiveUpdateConverter {
             Bundle().apply {
               putInt(KEY_SEGMENT_LENGTH, length)
               putInt(KEY_PROGRESS_ID, i)
-              if (color != null) putInt(KEY_PROGRESS_COLOR, color)
+              // if (color != null) putInt(KEY_PROGRESS_COLOR, color)
             }
         )
       }
@@ -217,7 +217,7 @@ object LiveUpdateConverter {
             Bundle().apply {
               putInt(KEY_POINT_POSITION, position)
               putInt(KEY_PROGRESS_ID, index + 1)
-              if (color != null) putInt(KEY_PROGRESS_COLOR, color)
+              // if (color != null) putInt(KEY_PROGRESS_COLOR, color)
             }
         )
       }

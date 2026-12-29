@@ -65,13 +65,13 @@ internal object FocusParamV1 {
   private fun parseProgress(param: JSONObject): FocusProgress? {
     val value = param.progress() ?: return null
     // colorDesc 在旧模板里同时用来给进度条和节点染色；colorProgress 若存在则优先
-    val color =
-        param.str("colorProgress")?.toColor() ?: param.str("colorDesc")?.toColor()
+    // val color =
+    //     param.str("colorProgress")?.toColor() ?: param.str("colorDesc")?.toColor()
     // progressCount > 1 时旧模板拆成两条 max=50 的进度条，节点在 50% 和 100%（100% 系统不画）
     val segmented = param.optInt("progressCount", 1) > 1
     return FocusProgress(
         value = value,
-        color = color,
+        // color = color,
         segmentCount = if (segmented) 2 else 1,
         pointPositions = if (segmented) listOf(50) else emptyList(),
     )

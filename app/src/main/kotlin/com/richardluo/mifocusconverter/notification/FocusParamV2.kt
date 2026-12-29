@@ -79,9 +79,10 @@ internal object FocusParamV2 {
     val bigArea = island?.optJSONObject("bigIslandArea")
     v2.optJSONObject("progressInfo")?.let { info ->
       info.progress()?.let { value ->
-        val color =
-            info.str("colorProgress")?.toColor() ?: info.str("colorProgressEnd")?.toColor()
-        return FocusProgress(value, color)
+        // val color =
+        //     info.str("colorProgress")?.toColor() ?: info.str("colorProgressEnd")?.toColor()
+        // return FocusProgress(value, color)
+        return FocusProgress(value)
       }
     }
     v2.optJSONObject("multiProgressInfo")?.let { info ->
@@ -93,7 +94,7 @@ internal object FocusParamV2 {
                 .filter { it in 1..99 }
         return FocusProgress(
             value = value,
-            color = info.str("color")?.toColor(),
+            // color = info.str("color")?.toColor(),
             segmentCount = 1,
             pointPositions = positions,
         )
@@ -101,7 +102,8 @@ internal object FocusParamV2 {
     }
     bigArea?.optJSONObject("progressTextInfo")?.optJSONObject("progressInfo")?.let { info ->
       info.progress()?.let { value ->
-        return FocusProgress(value, info.str("colorReach")?.toColor())
+        // return FocusProgress(value, info.str("colorReach")?.toColor())
+        return FocusProgress(value)
       }
     }
     v2.optJSONObject("baseInfo")?.progress()?.let { return FocusProgress(it) }
