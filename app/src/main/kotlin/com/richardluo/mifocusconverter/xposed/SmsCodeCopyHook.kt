@@ -239,7 +239,8 @@ class SmsCodeCopyHook : Hook {
         }
 
     val uid = context.packageManager.getPackageUid(pkg, 0)
-    val userId = context.userId
+    // uid = userId * 100000 + appId（UserHandle.PER_USER_RANGE）
+    val userId = uid / 100_000
     val channel =
         NotificationChannel(EXTRA_CHANNEL_ID, "验证码", NotificationManager.IMPORTANCE_DEFAULT)
             .apply {
