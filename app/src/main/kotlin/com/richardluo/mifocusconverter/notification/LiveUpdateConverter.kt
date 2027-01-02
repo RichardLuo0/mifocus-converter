@@ -77,6 +77,44 @@ object LiveUpdateConverter {
       .onFailure { logE("$pkg: convert failed: $it") }
       .getOrDefault(false)
 
+  /** 把带验证码的短信通知提升成 Live Update；[code] 直接作为状态栏 chip 文案，避免超过 7 字符被截断 */
+  fun convertSmsCode(notification: Notification, pkg: String, code: String): Boolean =
+      runCatching {
+        doConvertSmsCode(notification, pkg, code)
+      }
+          .onFailure { logE("$pkg: convert sms code notification failed: $it") }
+          .getOrDefault(false)
+
+  private fun doConvertSmsCode(notification: Notification, pkg: String, code: String): Boolean {
+    val extras = notification.extras ?: return false
+    if (extras.getBoolean(EXTRA_CONVERTED, false)) return false
+
+    if (notification.flags and FLAG_GROUP_SUMMARY != 0) {
+      logD("$pkg: skip sms group summary")
+      return false
+    }
+
+    // hasTitle() 不通过就不会被提升
+    if (extras.getCharSequence(EXTRA_TITLE).isNullOrBlank()) {
+      logD("$pkg: sms notification has no title, skip")
+      return false
+    }
+
+    // chip 建议不超过 7 字符，分段码（如 1-10-132）超长时去掉分隔符再显示
+    val chipText =
+        if (code.length > CHIP_MAX_LENGTH) code.filter { it.isLetterOrDigit() } else code
+    makePromotable(notification, extras, chipText)
+    downgradeTemplate(
+        extras,
+        extras.getCharSequence(EXTRA_TEXT)?.toString(),
+        overwriteBigText = false,
+    )
+    extras.putBoolean(EXTRA_CONVERTED, true)
+
+    logD("$pkg: converted sms code notification to live update")
+    return true
+  }
+
   private fun doConvert(notification: Notification, pkg: String, context: Context?): Boolean {
     val extras = notification.extras ?: return false
     if (!FocusParam.isFocusNotification(extras)) return false
@@ -115,6 +153,34 @@ object LiveUpdateConverter {
       return false
     }
 
+    if (extras.getCharSequence(EXTRA_TITLE).isNullOrBlank() && !dataTitle.isNullOrBlank()) {
+      extras.putCharSequence(EXTRA_TITLE, dataTitle)
+    }
+
+    // 状态栏 chip 文案：优先 hintInfo.title / ticker
+    makePromotable(notification, extras, param.chipText ?: param.title)
+    // BigPicture / Messaging / Inbox / Media / 自定义样式都不允许上岛，降级成 BigText
+    downgradeTemplate(
+        extras,
+        param.content ?: extras.getCharSequence(EXTRA_TEXT)?.toString(),
+        overwriteBigText = true,
+    )
+
+    applyProgress(extras, param)
+    if (extras.getString(EXTRA_TEMPLATE) == TEMPLATE_PROGRESS) applyProgressText(extras, param)
+    applyImage(extras, param)
+    applyActions(notification, extras, param, pkg, context)
+    extras.putBoolean(EXTRA_CONVERTED, true)
+
+    logD(
+        "$pkg: converted focus notification to live update" +
+            (param.business?.let { " (business=$it)" } ?: ""),
+    )
+    return true
+  }
+
+  /** 让通知满足 `hasPromotableCharacteristics()` 的通用条件，并写入状态栏 chip 文案 */
+  private fun makePromotable(notification: Notification, extras: Bundle, chipText: String?) {
     // Live Update 必须是 ongoing，且不能自动消失
     notification.flags = (notification.flags or FLAG_ONGOING_EVENT) and FLAG_AUTO_CANCEL.inv()
 
@@ -131,35 +197,21 @@ object LiveUpdateConverter {
       extras.putBoolean(EXTRA_COLORIZED, true)
     }
 
-    if (extras.getCharSequence(EXTRA_TITLE).isNullOrBlank() && !dataTitle.isNullOrBlank()) {
-      extras.putCharSequence(EXTRA_TITLE, dataTitle)
-    }
-
-    val template = extras.getString(EXTRA_TEMPLATE)
-    if (template != null && template !in PROMOTABLE_TEMPLATES && template != TEMPLATE_PROGRESS) {
-      // BigPicture / Messaging / Inbox / Media / 自定义样式都不允许上岛，降级成 BigText
-      extras.putString(EXTRA_TEMPLATE, TEMPLATE_BIG_TEXT)
-      val text = param.content ?: extras.getCharSequence(EXTRA_TEXT)?.toString()
-      if (!text.isNullOrBlank()) extras.putCharSequence(EXTRA_BIG_TEXT, text)
-    }
-
-    // 状态栏 chip 文案：优先 hintInfo.title / ticker
-    val chipText = param.chipText ?: param.title
     if (!chipText.isNullOrBlank()) {
       extras.putString(EXTRA_SHORT_CRITICAL_TEXT, chipText.trim().take(CHIP_MAX_LENGTH))
     }
+  }
 
-    applyProgress(extras, param)
-    if (extras.getString(EXTRA_TEMPLATE) == TEMPLATE_PROGRESS) applyProgressText(extras, param)
-    applyImage(extras, param)
-    applyActions(notification, extras, param, pkg, context)
-    extras.putBoolean(EXTRA_CONVERTED, true)
+  /** 把不可提升的样式降级为 BigText；[overwriteBigText] 为 false 时保留已有的 bigText */
+  private fun downgradeTemplate(extras: Bundle, text: String?, overwriteBigText: Boolean) {
+    val template = extras.getString(EXTRA_TEMPLATE)
+    if (template == null || template in PROMOTABLE_TEMPLATES || template == TEMPLATE_PROGRESS) return
 
-    logD(
-        "$pkg: converted focus notification to live update" +
-            (param.business?.let { " (business=$it)" } ?: ""),
-    )
-    return true
+    extras.putString(EXTRA_TEMPLATE, TEMPLATE_BIG_TEXT)
+    val hasBigText = !extras.getCharSequence(EXTRA_BIG_TEXT).isNullOrBlank()
+    if (!text.isNullOrBlank() && (overwriteBigText || !hasBigText)) {
+      extras.putCharSequence(EXTRA_BIG_TEXT, text)
+    }
   }
 
   private fun applyProgress(extras: Bundle, param: FocusParam) {

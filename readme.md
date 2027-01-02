@@ -5,7 +5,7 @@ It just works™.
 
 ## Features
 1. Convert mi focus notification into aosp live update notification.
-2. Extract sms code from message notification and add it as an action button.
+2. Extract sms code / pickup code from message notification and post an extra silent live update notification with a copy action button.
 
 ## Installation
 1. Install the apk.
